@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -71,6 +73,14 @@ jobs:
           key: android-apk-aarch64-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             android-apk-aarch64-${{ runner.os }}-
+
+      - name: Generate packaged asset manifest
+        shell: bash
+        run: |
+          mkdir -p android/app/src/main/assets
+          find assets -type f -print0 | while IFS= read -r -d '' file; do
+            printf '%s\\n' "${file#assets/}"
+          done | LC_ALL=C sort > android/app/src/main/assets/veloren-assets.list
 
       - name: Build Voxygen native library
         run: cargo build --locked --release --target aarch64-linux-android -p veloren-voxygen --lib --no-default-features
