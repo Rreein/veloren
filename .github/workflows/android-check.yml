@@ -11,7 +11,7 @@ on:
       - "voxygen/**"
       - "common/**"
       - "client/**"
-      - ".github/workflows/android-check.yml"\n      - ".github/workflows/**"
+      - ".github/workflows/**"
 
 permissions:
   contents: read
@@ -29,11 +29,11 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install Android SDK and NDK
-        uses: android-actions/setup-android@v3
-
       - name: Install pinned Android NDK
-        run: sdkmanager "ndk;27.2.12479018"
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "ndk;27.2.12479018"
 
       - name: Configure Android toolchain
         shell: bash
