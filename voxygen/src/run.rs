@@ -24,8 +24,6 @@ struct GameApplication {
     // Preserve the existing workaround for platforms that report mouse motion
     // only every other event-loop cycle.
     polled_twice: bool,
-    poll_span: Option<common_base::span::Span>,
-    event_span: Option<common_base::span::Span>,
 }
 
 impl GameApplication {
@@ -42,8 +40,6 @@ impl GameApplication {
             global_state,
             states,
             polled_twice: false,
-            poll_span: None,
-            event_span: None,
         }
     }
 
@@ -135,9 +131,7 @@ impl winit::application::ApplicationHandler for GameApplication {
         _cause: winit::event::StartCause,
     ) {
         event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
-        self.event_span.take();
-        prof_span!(span, "Process Events");
-        self.event_span = Some(span);
+        prof_span!(_span, "Process Events");
     }
 
     fn window_event(
@@ -161,8 +155,6 @@ impl winit::application::ApplicationHandler for GameApplication {
     }
 
     fn about_to_wait(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
-        self.event_span.take();
-        self.poll_span.take();
         if self.polled_twice {
             handle_main_events_cleared(
                 &mut self.states,
@@ -170,8 +162,7 @@ impl winit::application::ApplicationHandler for GameApplication {
                 &mut self.global_state,
             );
         }
-        prof_span!(span, "Poll Winit");
-        self.poll_span = Some(span);
+        prof_span!(_span, "Poll Winit");
         self.polled_twice = !self.polled_twice;
     }
 
