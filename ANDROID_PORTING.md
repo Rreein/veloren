@@ -57,6 +57,10 @@ The exact ABI, Android API level, available graphics backends, and Vulkan driver
 - The 3 GB device may require substantial reductions in graphics quality, view distance, and background memory use; feasibility remains unproven.
 - The official desktop build configuration must remain intact while Android work is developed separately.
 
+## Continuous integration
+
+An experimental GitHub Actions workflow (`.github/workflows/android-check.yml`) now runs `cargo check` for `aarch64-linux-android` with default desktop features disabled. This is a dependency/platform compatibility probe only: it does not create an APK, and a successful check would not prove that the app can launch. The first run must be inspected for actual compiler diagnostics before choosing the next code changes.
+
 ## Next engineering milestone
 
 Inspect the Voxygen startup path and platform-specific dependencies, then implement the smallest Android-native launch target. Only after that should CI attempt a full APK build.
