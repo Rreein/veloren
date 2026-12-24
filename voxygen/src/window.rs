@@ -257,15 +257,10 @@ pub struct Window {
 }
 
 impl Window {
-    pub fn new(
-        settings: &Settings,
-        runtime: &tokio::runtime::Runtime,
-    ) -> Result<(Window, EventLoop), Error> {
-        let event_loop = EventLoop::new().unwrap();
-
+    fn window_attributes(settings: &Settings) -> winit::window::WindowAttributes {
         let window = settings.graphics.window;
 
-        #[allow(unused_mut)] //ensure no weird issues on different platforms
+        #[allow(unused_mut)] // ensure no weird issues on different platforms
         let mut attributes = winit::window::Window::default_attributes()
             .with_title("Veloren")
             .with_inner_size(winit::dpi::LogicalSize::new(
@@ -283,16 +278,45 @@ impl Window {
             attributes = attributes.with_name("net.veloren.veloren", "veloren");
         }
 
-        // Avoid cpal / winit OleInitialize conflict
-        // See: https://github.com/rust-windowing/winit/pull/1524
+        // Avoid cpal / winit OleInitialize conflict.
         #[cfg(target_family = "windows")]
         let attributes = winit::platform::windows::WindowAttributesExtWindows::with_drag_and_drop(
             attributes, false,
         );
 
+        attributes
+    }
+
+    pub fn new(
+        settings: &Settings,
+        runtime: &tokio::runtime::Runtime,
+    ) -> Result<(Window, EventLoop), Error> {
+        let event_loop = EventLoop::new().unwrap();
+        let attributes = Self::window_attributes(settings);
         #[expect(deprecated)]
         let window = Arc::new(event_loop.create_window(attributes).unwrap());
+        let this = Self::from_window(settings, runtime, window)?;
+        Ok((this, event_loop))
+    }
 
+    /// Construct the game window from an active event loop. Android must use
+    /// this path from ApplicationHandler::resumed, after Winit has supplied the
+    /// native activity and an active Android surface.
+    pub fn new_with_active_event_loop(
+        settings: &Settings,
+        runtime: &tokio::runtime::Runtime,
+        event_loop: &winit::event_loop::ActiveEventLoop,
+    ) -> Result<Window, Error> {
+        let attributes = Self::window_attributes(settings);
+        let window = Arc::new(event_loop.create_window(attributes).unwrap());
+        Self::from_window(settings, runtime, window)
+    }
+
+    fn from_window(
+        settings: &Settings,
+        runtime: &tokio::runtime::Runtime,
+        window: Arc<winit::window::Window>,
+    ) -> Result<Window, Error> {
         let renderer = Renderer::new(
             Arc::clone(&window),
             settings.graphics.render_mode.clone(),
