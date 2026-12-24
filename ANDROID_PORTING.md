@@ -67,7 +67,8 @@ The first source-level Android audit confirms that the current desktop startup c
 
 - `voxygen/src/main.rs` is a conventional desktop `fn main()`. It parses process CLI arguments, initializes desktop-oriented logging/configuration, constructs the window, and calls the game loop.
 - `voxygen/src/window.rs` currently creates an `EventLoop` with `EventLoop::new()` and creates a window immediately with `event_loop.create_window(...)`. Android requires the platform activity to be supplied to winit and the surface/window to be handled through Android's lifecycle.
-- `voxygen/src/run.rs` consumes the event loop with the closure-based `event_loop.run(...)` API. The Android launch path must be checked against the exact winit 0.30 Android integration and lifecycle requirements before this loop is adapted.
+- `voxygen/src/run.rs` consumes the event loop with the closure-based `event_loop.run(...)` API. Winit 0.30's Android backend requires an `AndroidApp` from `android_main()` to be passed to `EventLoopBuilderExtAndroid::with_android_app`; the matching glue version is `android-activity 0.6` (prefer winit's `platform::android::activity` re-export to avoid duplicate glue versions). The Android library also needs a `cdylib` target and an activity feature (`android-native-activity` or `android-game-activity`).
+- Winit's 0.30 migration guidance requires Android windows/render surfaces to be created from the active event loop, normally in `ApplicationHandler::resumed`, and managed across suspend/resume. The current deprecated pre-run `event_loop.create_window(...)` path is therefore not an acceptable Android lifecycle implementation. A real port needs an application-handler-based startup/lifecycle refactor, not just an `android_main` wrapper.
 - The Wayland window-attribute block is now excluded on Android (commit `d1b9bfaa`). This removes one incorrect platform cfg, but does not implement Android window creation.
 - `voxygen` directly depends on `cpal`, `kira`, `gilrs`, `window_clipboard`, and `open`. Each needs a target-specific compatibility decision; disabling default features alone does not remove all of these direct dependencies.
 
@@ -75,4 +76,4 @@ Do not add a placeholder `android_main` that cannot construct the existing game 
 
 ## Next engineering milestone
 
-Complete the ARM64 dependency check and use its compiler diagnostics to choose target-specific dependency changes. Then refactor Voxygen startup into a reusable initialization path and add a real Android activity entry point compatible with winit 0.30.12.
+Complete the ARM64 dependency check and use its compiler diagnostics to choose target-specific dependency changes. Then refactor Voxygen startup and the event loop around winit's Android `ApplicationHandler` lifecycle, add the matching Android activity glue and `cdylib` packaging, and only then produce an installable APK.
