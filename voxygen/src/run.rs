@@ -11,62 +11,78 @@ use tracing::debug;
 use winit::event_loop::ActiveEventLoop;
 
 pub fn run(
-    mut global_state: GlobalState,
-    event_loop: EventLoop,
+    global_state: GlobalState,
+    mut event_loop: EventLoop,
 ) -> Result<(), winit::error::EventLoopError> {
-    // Set up the initial play state.
-    let mut states: Vec<Box<dyn PlayState>> = vec![Box::new(MainMenuState::new(&mut global_state))];
-    states.last_mut().map(|current_state| {
-        current_state.enter(&mut global_state, Direction::Forwards);
-        let current_state = current_state.name();
-        debug!(?current_state, "Started game with state");
-    });
+    let mut app = GameApplication::new(global_state);
+    event_loop.run_app(&mut app)
+}
 
-    // Used to ignore every other `MainEventsCleared`
-    // This is a workaround for a bug on macos in which mouse motion events are only
-    // reported every other cycle of the event loop
-    // See: https://github.com/rust-windowing/winit/issues/1418
-    let mut polled_twice = false;
+struct GameApplication {
+    global_state: GlobalState,
+    states: Vec<Box<dyn PlayState>>,
+    // Preserve the existing workaround for platforms that report mouse motion
+    // only every other event-loop cycle.
+    polled_twice: bool,
+    poll_span: Option<common_base::span::Span>,
+    event_span: Option<common_base::span::Span>,
+}
 
-    let mut poll_span = None;
-    let mut event_span = None;
+impl GameApplication {
+    fn new(mut global_state: GlobalState) -> Self {
+        let mut states: Vec<Box<dyn PlayState>> =
+            vec![Box::new(MainMenuState::new(&mut global_state))];
+        states.last_mut().map(|current_state| {
+            current_state.enter(&mut global_state, Direction::Forwards);
+            let current_state = current_state.name();
+            debug!(?current_state, "Started game with state");
+        });
 
-    #[expect(deprecated)]
-    event_loop.run(move |event, event_loop| {
-        // Continuously run loop since we handle sleeping
-        event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
+        Self {
+            global_state,
+            states,
+            polled_twice: false,
+            poll_span: None,
+            event_span: None,
+        }
+    }
+
+    fn process_window_event(&mut self, event: winit::event::WindowEvent) {
+        let window_id = self.global_state.window.window().id();
+        let wrapped_event = winit::event::Event::WindowEvent {
+            window_id,
+            event: event.clone(),
+        };
 
         #[cfg(feature = "egui-ui")]
-        if let winit::event::Event::WindowEvent { event, .. } = &event {
-            let enabled_for_current_state = states.last().is_some_and(|state| state.egui_enabled());
+        {
+            let enabled_for_current_state =
+                self.states.last().is_some_and(|state| state.egui_enabled());
 
             // Only send events to the egui UI when it is being displayed.
-            if enabled_for_current_state && global_state.settings.interface.egui_enabled() {
-                let response = global_state
+            if enabled_for_current_state
+                && self.global_state.settings.interface.egui_enabled()
+            {
+                let response = self
+                    .global_state
                     .egui_state
                     .winit_state
-                    .on_window_event(global_state.window.window(), event);
+                    .on_window_event(self.global_state.window.window(), &event);
                 if response.consumed {
                     return;
                 }
             }
         }
 
-        // Don't pass resize events to the ui, `Window` is responsible for:
-        // - deduplicating them
-        // - generating resize events for the ui
-        // - ensuring consistent sizes are passed to the ui and to the renderer
-        if !matches!(&event, winit::event::Event::WindowEvent {
-            event: winit::event::WindowEvent::Resized(_),
-            ..
-        }) {
-            let window = &mut global_state.window;
-            // Get events for the ui.
-            if let Some(event) = ui::Event::try_from(&event, window.window(), window.modifiers()) {
+        // Window owns resize deduplication and renderer/UI resize synchronization.
+        if !matches!(event, winit::event::WindowEvent::Resized(_)) {
+            let window = &mut self.global_state.window;
+            if let Some(event) =
+                ui::Event::try_from(&wrapped_event, window.window(), window.modifiers())
+            {
                 window.send_event(Event::Ui(event));
             }
-            // iced ui events
-            if let winit::event::Event::WindowEvent { event, .. } = &event
+            if let winit::event::Event::WindowEvent { event, .. } = &wrapped_event
                 && let Some(event) =
                     ui::ice::window_event(event, window.scale_factor(), window.modifiers())
             {
@@ -74,58 +90,100 @@ pub fn run(
             }
         }
 
-        match event {
-            winit::event::Event::NewEvents(_) => {
-                event_span.take();
-                prof_span!(span, "Process Events");
-                event_span = Some(span);
-            },
-            winit::event::Event::AboutToWait => {
-                event_span.take();
-                poll_span.take();
-                if polled_twice {
-                    handle_main_events_cleared(&mut states, event_loop, &mut global_state);
-                }
-                prof_span!(span, "Poll Winit");
-                poll_span = Some(span);
-                polled_twice = !polled_twice;
-            },
-            winit::event::Event::WindowEvent { event, .. } => {
-                span!(_guard, "Handle WindowEvent");
-
-                if let winit::event::WindowEvent::Focused(focused) = event {
-                    global_state.audio.set_master_volume(if focused {
-                        global_state.settings.audio.master_volume.get_checked()
-                    } else {
-                        global_state
-                            .settings
-                            .audio
-                            .inactive_master_volume_perc
-                            .get_checked()
-                            * global_state.settings.audio.master_volume.get_checked()
-                    });
-                }
-
-                global_state
-                    .window
-                    .handle_window_event(event, &mut global_state.settings)
-            },
-            winit::event::Event::DeviceEvent { event, .. } => {
-                span!(_guard, "Handle DeviceEvent");
-                global_state.window.handle_device_event(event)
-            },
-            winit::event::Event::LoopExiting => {
-                // Save any unsaved changes to settings and profile
-                global_state
+        if let winit::event::WindowEvent::Focused(focused) = &event {
+            self.global_state.audio.set_master_volume(if *focused {
+                self.global_state.settings.audio.master_volume.get_checked()
+            } else {
+                self.global_state
                     .settings
-                    .save_to_file_warn(&global_state.config_dir);
-                global_state
-                    .profile
-                    .save_to_file_warn(&global_state.config_dir);
-            },
-            _ => {},
+                    .audio
+                    .inactive_master_volume_perc
+                    .get_checked()
+                    * self.global_state.settings.audio.master_volume.get_checked()
+            });
         }
-    })
+
+        self.global_state
+            .window
+            .handle_window_event(event, &mut self.global_state.settings);
+    }
+
+    fn process_device_event(
+        &mut self,
+        device_id: winit::event::DeviceId,
+        event: winit::event::DeviceEvent,
+    ) {
+        let wrapped_event = winit::event::Event::DeviceEvent {
+            device_id,
+            event: event.clone(),
+        };
+        if let Some(event) = ui::Event::try_from(
+            &wrapped_event,
+            self.global_state.window.window(),
+            self.global_state.window.modifiers(),
+        ) {
+            self.global_state.window.send_event(Event::Ui(event));
+        }
+        self.global_state.window.handle_device_event(event);
+    }
+}
+
+impl winit::application::ApplicationHandler for GameApplication {
+    fn new_events(
+        &mut self,
+        event_loop: &winit::event_loop::ActiveEventLoop,
+        _cause: winit::event::StartCause,
+    ) {
+        event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
+        self.event_span.take();
+        prof_span!(span, "Process Events");
+        self.event_span = Some(span);
+    }
+
+    fn window_event(
+        &mut self,
+        _event_loop: &winit::event_loop::ActiveEventLoop,
+        _window_id: winit::window::WindowId,
+        event: winit::event::WindowEvent,
+    ) {
+        span!(_guard, "Handle WindowEvent");
+        self.process_window_event(event);
+    }
+
+    fn device_event(
+        &mut self,
+        _event_loop: &winit::event_loop::ActiveEventLoop,
+        device_id: winit::event::DeviceId,
+        event: winit::event::DeviceEvent,
+    ) {
+        span!(_guard, "Handle DeviceEvent");
+        self.process_device_event(device_id, event);
+    }
+
+    fn about_to_wait(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
+        self.event_span.take();
+        self.poll_span.take();
+        if self.polled_twice {
+            handle_main_events_cleared(
+                &mut self.states,
+                event_loop,
+                &mut self.global_state,
+            );
+        }
+        prof_span!(span, "Poll Winit");
+        self.poll_span = Some(span);
+        self.polled_twice = !self.polled_twice;
+    }
+
+    fn exiting(&mut self, _event_loop: &winit::event_loop::ActiveEventLoop) {
+        // Save any unsaved changes to settings and profile.
+        self.global_state
+            .settings
+            .save_to_file_warn(&self.global_state.config_dir);
+        self.global_state
+            .profile
+            .save_to_file_warn(&self.global_state.config_dir);
+    }
 }
 
 fn handle_main_events_cleared(
