@@ -1,0 +1,65 @@
+name: Android compatibility check
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android-port
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "voxygen/**"
+      - "common/**"
+      - "client/**"
+      - ".github/workflows/android-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cargo-check:
+    name: Voxygen Android cross-check (ARM64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android NDK
+        run: sdkmanager "ndk;27.2.12479018"
+
+      - name: Configure Android toolchain
+        shell: bash
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+          echo "CC_aarch64_linux_android=$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar" >> "$GITHUB_ENV"
+
+      - name: Install Rust toolchain and Android target
+        run: |
+          rustup show active-toolchain
+          rustup target add aarch64-linux-android
+
+      - name: Cache Cargo artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: android-aarch64-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            android-aarch64-${{ runner.os }}-
+
+      - name: Check Voxygen for Android (no default desktop features)
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: aarch64-linux-android24-clang
+        run: cargo check --locked --target aarch64-linux-android -p veloren-voxygen --no-default-features
