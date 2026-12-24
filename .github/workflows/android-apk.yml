@@ -79,7 +79,7 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets
           find assets -type f -print0 | while IFS= read -r -d '' file; do
-            printf '%s\\n' "${file#assets/}"
+            printf '%s\n' "${file#assets/}"
           done | LC_ALL=C sort > android/app/src/main/assets/veloren-assets.list
 
       - name: Build Voxygen native library
