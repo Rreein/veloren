@@ -398,7 +398,7 @@ impl Window {
 
         this.set_fullscreen_mode(settings.graphics.fullscreen);
 
-        Ok((this, event_loop))
+        Ok(this)
     }
 
     pub fn renderer(&self) -> &Renderer { &self.renderer }
