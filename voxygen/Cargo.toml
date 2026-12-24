@@ -1,8 +1,4 @@
 [package]
-
-[lib]
-name = "veloren_voxygen"
-crate-type = ["rlib", "cdylib"]
 name = "veloren-voxygen"
 version.workspace = true
 edition.workspace = true
@@ -11,6 +7,10 @@ default-run = "veloren-voxygen"
 # Cargo thinks it should build the voxygen binary even when a specific bench is specified for building
 # Uncomment below and comment out default-run if you want to avoid this
 # autobins = false
+
+[lib]
+name = "veloren_voxygen"
+crate-type = ["rlib", "cdylib"]
 
 [lints]
 workspace = true
