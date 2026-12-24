@@ -1,4 +1,8 @@
 [package]
+
+[lib]
+name = "veloren_voxygen"
+crate-type = ["rlib", "cdylib"]
 name = "veloren-voxygen"
 version.workspace = true
 edition.workspace = true
