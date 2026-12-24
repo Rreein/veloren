@@ -1,0 +1,62 @@
+# Android porting status
+
+This document tracks the Android port of Veloren in this fork. The work is isolated on the `android-port` branch; the upstream-derived `master` branch is left unchanged.
+
+## Current status
+
+**Status: investigation / not yet buildable as an Android app.**
+
+The repository is a Rust workspace (edition 2024) with the Voxygen client in `voxygen/`. Its manifest currently declares, among other dependencies:
+
+- `winit = 0.30.12`
+- `wgpu = 27`
+- `cpal = 0.18`
+- `kira = 0.12`
+- `gilrs = 0.11`
+- desktop-oriented UI and platform integrations
+
+These declarations do not establish that the complete client already builds or runs on Android. Each platform-sensitive dependency and the application entry point must be checked before claiming Android support.
+
+## Target device constraints
+
+Initial test target: Tecno Spark Go 1, 3 GB physical RAM (reported by the project owner).
+
+The exact ABI, Android API level, available graphics backends, and Vulkan driver capabilities have not yet been measured on the device. Do not assume Vulkan is available or that the device has enough memory for a usable game session.
+
+## Work required
+
+1. **Device and toolchain discovery**
+   - Confirm the device ABI (expected ARM64, but verify with Android diagnostics).
+   - Record Android API level and graphics capabilities.
+   - Select a compatible Android NDK and Rust target.
+
+2. **Native application integration**
+   - Establish an Android entry point and lifecycle integration (for example, the supported `winit` Android integration with its required Android activity glue).
+   - Add Android manifest, package metadata, permissions, and native library packaging.
+   - Handle pause/resume, surface recreation, and activity shutdown correctly.
+
+3. **Dependency compatibility**
+   - Audit audio (`cpal` / `kira`), gamepad input (`gilrs`), clipboard, dialogs, file paths, and other platform-specific code.
+   - Disable or replace unsupported optional integrations through explicit target-specific configuration.
+   - Verify the graphics backend supported by the actual device; test GLES/Vulkan rather than assuming either works.
+
+4. **Build and package**
+   - Add a reproducible Android CI build only after the native entry point and dependency configuration exist.
+   - Produce and install a debug APK; a Rust cross-compiled library alone is not an APK.
+   - Keep CI artifacts clearly labelled as experimental until installation and launch are verified.
+
+5. **Runtime validation**
+   - First render a minimal scene and verify input, audio, lifecycle, and memory use.
+   - Then test asset loading, authentication, and connection to a server.
+   - Add touch controls and a launcher only after the game client can start reliably.
+
+## Important limitations
+
+- No Android APK is produced by this initial tracking change.
+- A successful Rust cross-compilation is not proof that the Android application launches.
+- The 3 GB device may require substantial reductions in graphics quality, view distance, and background memory use; feasibility remains unproven.
+- The official desktop build configuration must remain intact while Android work is developed separately.
+
+## Next engineering milestone
+
+Inspect the Voxygen startup path and platform-specific dependencies, then implement the smallest Android-native launch target. Only after that should CI attempt a full APK build.
