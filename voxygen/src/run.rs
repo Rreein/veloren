@@ -10,6 +10,95 @@ use std::{mem, time::Duration};
 use tracing::debug;
 use winit::event_loop::ActiveEventLoop;
 
+#[cfg(target_os = "android")]
+pub fn run_android<F>(
+    android_app: winit::platform::android::activity::AndroidApp,
+    initialize: F,
+) -> Result<(), winit::error::EventLoopError>
+where
+    F: FnOnce(&ActiveEventLoop) -> GlobalState,
+{
+    use winit::platform::android::EventLoopBuilderExtAndroid;
+
+    let mut builder = EventLoop::builder();
+    builder.with_android_app(android_app);
+    let event_loop = builder.build()?;
+    let mut app = AndroidBootstrap {
+        initialize: Some(initialize),
+        game: None,
+    };
+    event_loop.run_app(&mut app)
+}
+
+#[cfg(target_os = "android")]
+struct AndroidBootstrap<F> {
+    initialize: Option<F>,
+    game: Option<GameApplication>,
+}
+
+#[cfg(target_os = "android")]
+impl<F> winit::application::ApplicationHandler for AndroidBootstrap<F>
+where
+    F: FnOnce(&ActiveEventLoop) -> GlobalState,
+{
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.game.is_none() {
+            if let Some(initialize) = self.initialize.take() {
+                let global_state = initialize(event_loop);
+                self.game = Some(GameApplication::new(global_state));
+            }
+        }
+    }
+
+    fn new_events(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        cause: winit::event::StartCause,
+    ) {
+        if let Some(game) = self.game.as_mut() {
+            winit::application::ApplicationHandler::new_events(game, event_loop, cause);
+        }
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        window_id: winit::window::WindowId,
+        event: winit::event::WindowEvent,
+    ) {
+        if let Some(game) = self.game.as_mut() {
+            winit::application::ApplicationHandler::window_event(
+                game, event_loop, window_id, event,
+            );
+        }
+    }
+
+    fn device_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        device_id: winit::event::DeviceId,
+        event: winit::event::DeviceEvent,
+    ) {
+        if let Some(game) = self.game.as_mut() {
+            winit::application::ApplicationHandler::device_event(
+                game, event_loop, device_id, event,
+            );
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(game) = self.game.as_mut() {
+            winit::application::ApplicationHandler::about_to_wait(game, event_loop);
+        }
+    }
+
+    fn exiting(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(game) = self.game.as_mut() {
+            winit::application::ApplicationHandler::exiting(game, event_loop);
+        }
+    }
+}
+
 pub fn run(
     global_state: GlobalState,
     mut event_loop: EventLoop,
