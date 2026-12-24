@@ -1,0 +1,33 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "net.veloren.veloren"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "net.veloren.veloren"
+        minSdk 24
+        targetSdk 28
+        versionCode 1
+        versionName "0.1.0-android-experimental"
+
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ["src/main/jniLibs"]
+            assets.srcDirs = ["../../assets"]
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
