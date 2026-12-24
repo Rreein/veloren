@@ -8,7 +8,7 @@ This document tracks the Android port of Veloren in this fork. The work is isola
 
 The repository is a Rust workspace (edition 2024) with the Voxygen client in `voxygen/`. Its manifest currently declares, among other dependencies:
 
-- `winit = 0.30.12`
+- `winit = 0.30` in the manifest; `Cargo.lock` currently resolves `winit 0.30.13`
 - `wgpu = 27`
 - `cpal = 0.18`
 - `kira = 0.12`
@@ -67,12 +67,12 @@ The first source-level Android audit confirms that the current desktop startup c
 
 - `voxygen/src/main.rs` is a conventional desktop `fn main()`. It parses process CLI arguments, initializes desktop-oriented logging/configuration, constructs the window, and calls the game loop.
 - `voxygen/src/window.rs` currently creates an `EventLoop` with `EventLoop::new()` and creates a window immediately with `event_loop.create_window(...)`. Android requires the platform activity to be supplied to winit and the surface/window to be handled through Android's lifecycle.
-- `voxygen/src/run.rs` consumes the event loop with the closure-based `event_loop.run(...)` API. Winit 0.30's Android backend requires an `AndroidApp` from `android_main()` to be passed to `EventLoopBuilderExtAndroid::with_android_app`; the matching glue version is `android-activity 0.6` (prefer winit's `platform::android::activity` re-export to avoid duplicate glue versions). The Android library also needs a `cdylib` target and an activity feature (`android-native-activity` or `android-game-activity`).
+- `voxygen/src/run.rs` consumes the event loop with the closure-based `event_loop.run(...)` API. Winit 0.30's Android backend requires an `AndroidApp` from `android_main()` to be passed to `EventLoopBuilderExtAndroid::with_android_app`; the matching glue version is `android-activity 0.6` (the current lockfile resolves `0.6.1`) (prefer winit's `platform::android::activity` re-export to avoid duplicate glue versions). The Android library also needs a `cdylib` target and an activity feature (`android-native-activity` or `android-game-activity`).
 - Winit's 0.30 migration guidance requires Android windows/render surfaces to be created from the active event loop, normally in `ApplicationHandler::resumed`, and managed across suspend/resume. The current deprecated pre-run `event_loop.create_window(...)` path is therefore not an acceptable Android lifecycle implementation. A real port needs an application-handler-based startup/lifecycle refactor, not just an `android_main` wrapper.
 - The Wayland window-attribute block is now excluded on Android (commit `d1b9bfaa`). This removes one incorrect platform cfg, but does not implement Android window creation.
 - `voxygen` directly depends on `cpal`, `kira`, `gilrs`, `window_clipboard`, and `open`. Each needs a target-specific compatibility decision; disabling default features alone does not remove all of these direct dependencies.
 
-Do not add a placeholder `android_main` that cannot construct the existing game state. The next implementation should separate reusable client initialization from the desktop `main()`, introduce the exact winit Android activity glue required by the pinned version, and create/destroy the render surface in response to Android lifecycle events. Touch controls and APK packaging follow only after that path compiles.
+Do not add a placeholder `android_main` that cannot construct the existing game state. The next implementation should separate reusable client initialization from the desktop `main()`, introduce the exact winit Android activity glue required by the locked version, and create/destroy the render surface in response to Android lifecycle events. Touch controls and APK packaging follow only after that path compiles.
 
 ## Next engineering milestone
 
