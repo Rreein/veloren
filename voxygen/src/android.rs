@@ -69,7 +69,7 @@ fn prepare_assets(app: &AndroidApp, assets_dir: &Path) {
             .unwrap_or_else(|_| panic!("Invalid NUL byte in asset path: {entry}"));
         let mut source = manager
             .open(&asset_name)
-            .unwrap_or_else(|error| panic!("Failed to open APK asset {entry}: {error}"));
+            .unwrap_or_else(|| panic!("Failed to open APK asset {entry}"));
         let mut output = std::fs::File::create(&destination)
             .unwrap_or_else(|error| panic!("Failed to create asset {entry}: {error}"));
         std::io::copy(&mut source, &mut output)
@@ -181,7 +181,7 @@ fn create_global_state(
     tokio_runtime: Arc<tokio::runtime::Runtime>,
     args: cli::Args,
 ) -> GlobalState {
-    let window = Window::new_with_active_event_loop(&settings, &tokio_runtime, event_loop)
+    let mut window = Window::new_with_active_event_loop(&settings, &tokio_runtime, event_loop)
         .unwrap_or_else(|error| panic!("Failed to create Android game window: {error:?}"));
     let clipboard = crate::ui::ice::Clipboard::connect(window.window());
     let lazy_init = SpriteRenderContext::new(window.renderer_mut());
