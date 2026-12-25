@@ -214,6 +214,8 @@ impl GameApplication {
 }
 
 impl winit::application::ApplicationHandler for GameApplication {
+    fn resumed(&mut self, _event_loop: &winit::event_loop::ActiveEventLoop) {}
+
     fn new_events(
         &mut self,
         event_loop: &winit::event_loop::ActiveEventLoop,
